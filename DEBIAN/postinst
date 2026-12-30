@@ -1,0 +1,33 @@
+#!/bin/sh
+# postinst for com.annibale.apns (runs as root inside the HackiOS rootless environment).
+# Idempotent: only prepares state directory and, if present, copies an already-minted
+# APNs identity from the community tree so the user does not need a shell for setup.
+set -eu
+
+STATE_DIR=/private/var/db/annibale-apns
+SRC_P12=/private/var/hakios_sapd/apns_identity.p12
+DST_P12="$STATE_DIR/apns_identity.p12"
+LOG=/private/var/tmp/annibale-apns.log
+
+mkdir -p "$STATE_DIR"
+chmod 0700 "$STATE_DIR"
+chown 0:0 "$STATE_DIR" 2>/dev/null || true
+
+if [ -f "$SRC_P12" ] && [ ! -f "$DST_P12" ]; then
+  if cp "$SRC_P12" "$DST_P12"; then
+    chmod 0600 "$DST_P12"
+    chown 0:0 "$DST_P12" 2>/dev/null || true
+    echo "postinst: copied existing APNs identity to $DST_P12" >> "$LOG" 2>/dev/null || true
+  else
+    echo "postinst: failed to copy $SRC_P12 (copy it manually)" >> "$LOG" 2>/dev/null || true
+  fi
+fi
+
+if [ -f "$DST_P12" ]; then
+  echo "postinst: identity present at $DST_P12 ($(wc -c < "$DST_P12" | tr -d ' ') bytes); apsd will use it after reboot" >> "$LOG" 2>/dev/null || true
+else
+  echo "postinst: no identity at $DST_P12 yet; adapter stays in native passthrough until one is placed" >> "$LOG" 2>/dev/null || true
+fi
+
+chmod 0644 "$LOG" 2>/dev/null || true
+exit 0

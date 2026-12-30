@@ -1,0 +1,61 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build libannibale-apns.dylib
+        run: |
+          set -eu
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p out/payload/usr/lib/TweakInject
+          xcrun -sdk iphoneos clang++ \
+            -arch arm64e -miphoneos-version-min=26.0 -isysroot "$SDK" \
+            -dynamiclib -std=c++20 -O2 -fobjc-arc -Wall -Wextra \
+            -install_name @rpath/libannibale-apns.dylib \
+            -framework Foundation -framework Security \
+            src/annibale_apns.mm \
+            -o out/payload/usr/lib/libannibale-apns.dylib
+          codesign -f -s - out/payload/usr/lib/libannibale-apns.dylib
+          cp AnnibaleAPNs.plist out/payload/usr/lib/TweakInject/AnnibaleAPNs.plist
+          chmod 0755 out/payload/usr/lib/libannibale-apns.dylib
+          chmod 0644 out/payload/usr/lib/TweakInject/AnnibaleAPNs.plist
+          plutil -lint out/payload/usr/lib/TweakInject/AnnibaleAPNs.plist
+
+      - name: Pack rootless deb
+        run: |
+          set -eu
+          VERSION="$(sed -n 's/^Version:[[:space:]]*//p' DEBIAN/control | head -n1)"
+          PACKAGE="$(sed -n 's/^Package:[[:space:]]*//p' DEBIAN/control | head -n1)"
+          ARCH=iphoneos-arm64
+          W=out/package
+          rm -rf "$W"
+          mkdir -p "$W/stage/var/jb" "$W/control"
+          cp -R out/payload/. "$W/stage/var/jb/"
+          find "$W/stage" -type d -exec chmod 0755 {} +
+          sed "s/^Architecture:.*/Architecture: $ARCH/" DEBIAN/control > "$W/control/control"
+          cp DEBIAN/postinst "$W/control/postinst"
+          chmod 0644 "$W/control/control"
+          chmod 0755 "$W/control/postinst"
+          COPYFILE_DISABLE=1 tar --format=ustar --no-xattrs --uid=0 --gid=0 --uname=root --gname=wheel \
+            -czf "$W/control.tar.gz" -C "$W/control" .
+          COPYFILE_DISABLE=1 tar --format=ustar --no-xattrs --uid=0 --gid=0 --uname=root --gname=wheel \
+            -czf "$W/data.tar.gz" -C "$W/stage" .
+          python3 scripts/pack_deb.py "$W/control.tar.gz" "$W/data.tar.gz" \
+            "out/${PACKAGE}_${VERSION}_${ARCH}.deb"
+          shasum -a 256 out/*.deb out/payload/usr/lib/libannibale-apns.dylib > out/SHA256SUMS.txt
+          cat out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annibale-apns
+          path: |
+            out/*.deb
+            out/payload/usr/lib/libannibale-apns.dylib
+            out/SHA256SUMS.txt

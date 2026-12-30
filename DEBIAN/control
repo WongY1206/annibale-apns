@@ -1,0 +1,11 @@
+Package: com.annibale.apns
+Name: HackiOS APNs Adapter (K90)
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Depends: ellekit (>= 1.2)
+Maintainer: companion (local build)
+Section: System
+Description: Minimal apsd client-identity adapter for HackiOS on REDMI K90.
+ Injects only into apsd and serves an APNs client identity from a PKCS#12 file
+ under /private/var/db/annibale-apns. Does not replace any Apple Account,
+ App Store or FairPlay component; meant to run alongside com.annibale.appleauth.
